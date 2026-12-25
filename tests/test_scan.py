@@ -121,6 +121,27 @@ class EnvTests(unittest.TestCase):
         self.assertEqual(r["python"], "universal")
         self.assertIn(("pip", "oldpkg"), r["groups"])
 
+    def test_pip_user_site(self):
+        root = self.d / "Library" / "Python" / "3.9"
+        sp = root / "lib" / "python" / "site-packages"
+        write(sp / "pygame" / "base.cpython-39-darwin.so", thin(X86))
+        write(sp / "numpy" / "_core.cpython-39-darwin.so", fat(X86, ARM))
+        (sp / "pygame-2.5.0.dist-info").mkdir(parents=True)
+        (sp / "pygame-2.5.0.dist-info" / "RECORD").write_text("pygame/base.cpython-39-darwin.so,,\n")
+        r = rec.scan_global_python("pip-user", root, None, 10000)
+        self.assertEqual(r["verdict"], "MIXED")
+        self.assertEqual(r["stats"]["universal"], 1)
+        self.assertIn(("pip", "pygame"), r["groups"])
+
+    def test_site_packages_as_root(self):
+        sp = self.d / "lib" / "python3.12" / "site-packages"
+        write(sp / "mod" / "x.so", thin(ARM))
+        (sp / "mod-1.0.dist-info").mkdir(parents=True)
+        (sp / "mod-1.0.dist-info" / "RECORD").write_text("mod/x.so,,\n")
+        r = rec.scan_global_python("brew-python", sp, None, 10000)
+        self.assertEqual(r["verdict"], "OK")
+        self.assertEqual(r["name"], "python3.12")
+
     def test_r_library(self):
         lib = self.d / "R" / "x86_64" / "4.3" / "library"
         write(lib / "Rcpp" / "libs" / "Rcpp.so", thin(X86))
