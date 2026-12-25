@@ -20,7 +20,7 @@ import time
 import urllib.request
 from pathlib import Path
 
-__version__ = "0.1.0"
+__version__ = "0.1.1"
 
 BIOARM_URL = "https://talhabarnar.github.io/bioarm/data.json"
 CACHE_DIR = Path.home() / "Library" / "Caches" / "rosetta-env-check"
@@ -206,6 +206,24 @@ def _walk_limited(root, max_depth):
         yield dirpath, dirs, files
 
 
+def find_global_pythons():
+    """Python installs used without a venv: pip --user, python.org, Homebrew."""
+    found = []
+    for d in sorted((HOME / "Library" / "Python").glob("*")):
+        if (d / "lib").is_dir():
+            found.append(("pip-user", d, None))
+    fw = Path("/Library/Frameworks/Python.framework/Versions")
+    if fw.is_dir():
+        for v in sorted(fw.iterdir()):
+            if v.name != "Current" and not v.is_symlink() and (v / "bin").is_dir():
+                found.append(("python.org", v, v / "bin" / "python3"))
+    for prefix in (Path("/opt/homebrew"), Path("/usr/local")):
+        for sp in sorted(prefix.glob("lib/python3*/site-packages")):
+            ver = sp.parent.name.replace("python", "")
+            found.append(("brew-python", sp, prefix / "bin" / ("python" + ver)))
+    return found
+
+
 def find_r_libraries():
     libs = []
     for p in sorted((HOME / "Library" / "R").glob("*/*/library")) + sorted((HOME / "Library" / "R").glob("*/library")):
@@ -271,7 +289,9 @@ def _subdir_from_url(url):
 def pip_owners(env):
     """Map path relative to env -> pip distribution, from *.dist-info/RECORD files."""
     owners = {}
-    for sp in list(env.glob("lib/python*/site-packages")) + list(env.glob("lib/site-packages")):
+    sps = [env] if env.name == "site-packages" else []
+    sps += list(env.glob("lib/python*/site-packages")) + list(env.glob("lib/site-packages"))
+    for sp in sps:
         try:
             infos = list(sp.glob("*.dist-info"))
         except OSError:
@@ -386,6 +406,16 @@ def scan_venv(env, max_files, kind):
     interp = interpreter_arch(env / "bin" / "python3") or interpreter_arch(env / "bin" / "python")
     groups, unknown = group_owners(intel_files)
     return {"type": kind, "path": str(env), "name": env.name, "verdict": verdict(stats, interp),
+            "python": interp, "stats": stats, "groups": groups, "unknown": unknown}
+
+
+def scan_global_python(kind, root, interpreter, max_files):
+    owners = pip_owners(root)
+    stats, intel_files = scan_tree(root, owners, max_files)
+    interp = interpreter_arch(interpreter) if interpreter else None
+    groups, unknown = group_owners(intel_files)
+    name = root.name if kind != "brew-python" else root.parent.name
+    return {"type": kind, "path": str(root), "name": name, "verdict": verdict(stats, interp),
             "python": interp, "stats": stats, "groups": groups, "unknown": unknown}
 
 
@@ -533,6 +563,8 @@ def rebuild_hint(env):
             "CONDA_SUBDIR=osx-arm64 conda env create -n " + n + "-arm64 -f " + n + ".yml",
             "conda activate " + n + "-arm64 && conda config --env --set subdir osx-arm64",
         ]
+    if env["type"] in ("pip-user", "python.org", "brew-python", "python"):
+        return ["reinstall the listed packages with a native (arm64) Python: python3 -m pip install --force-reinstall <package>"]
     if env["type"] in ("venv", "pyenv"):
         return ["recreate it with a native Python: /opt/homebrew/bin/python3 -m venv <new-env>, then pip install -r requirements.txt"]
     return []
@@ -559,9 +591,9 @@ def print_report(sysinfo, results, bioarm, style, verbose, out=sys.stdout):
             attention += 1
         st = env["stats"]
         native = st["arm64"] + st["universal"]
-        head = "{:<9} {:<7} {}".format(env["type"], style("{:<5}".format(v), VERDICT_STYLE.get(v, "0")), short(env["path"]))
+        head = "{:<11} {:<7} {}".format(env["type"], style("{:<5}".format(v), VERDICT_STYLE.get(v, "0")), short(env["path"]))
         w(head + "\n")
-        detail = "          {} native/universal, {} Intel-only binaries".format(native, st["intel"])
+        detail = "            {} native/universal, {} Intel-only binaries".format(native, st["intel"])
         if env.get("python"):
             detail += " · python " + env["python"]
         if env.get("r"):
@@ -646,6 +678,8 @@ def main(argv=None):
             add(scan_conda(p, args.max_files))
         elif (p / "pyvenv.cfg").is_file():
             add(scan_venv(p, args.max_files, "venv"))
+        elif p.name == "site-packages" or list(p.glob("lib/python*/site-packages")):
+            add(scan_global_python("python", p, None, args.max_files))
     if "conda" in kinds:
         for env in find_conda_envs():
             add(scan_conda(env, args.max_files))
@@ -655,6 +689,8 @@ def main(argv=None):
             add(scan_venv(v, args.max_files, "venv"))
         for v in pyenvs:
             add(scan_venv(v, args.max_files, "pyenv"))
+        for kind, root, interp in find_global_pythons():
+            add(scan_global_python(kind, root, interp, args.max_files))
     if "r" in kinds:
         for lib in find_r_libraries():
             add(scan_r(lib, args.max_files))
