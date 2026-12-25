@@ -8,17 +8,19 @@ on:
 
 jobs:
   test:
-    runs-on: macos-latest
+    # The checks only read file headers, so real osx-64 / osx-arm64 packages can be
+    # tested on Linux too (faster and no macOS runner queue).
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
-      - name: Unit tests (system Python)
-        run: /usr/bin/python3 -m unittest discover -s tests -v
+      - name: Unit tests
+        run: python3 -m unittest discover -s tests -v
 
       - name: Install micromamba
         run: |
           mkdir -p "$HOME/mm"
-          curl -Ls https://micro.mamba.pm/api/micromamba/osx-arm64/latest | tar -xj -C "$HOME/mm" bin/micromamba
+          curl -Ls https://micro.mamba.pm/api/micromamba/linux-64/latest | tar -xj -C "$HOME/mm" bin/micromamba
           echo "$HOME/mm/bin" >> "$GITHUB_PATH"
 
       - name: Create a real Intel (osx-64) and a native (osx-arm64) env
