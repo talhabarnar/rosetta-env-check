@@ -1,0 +1,54 @@
+name: Test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Unit tests (system Python)
+        run: /usr/bin/python3 -m unittest discover -s tests -v
+
+      - name: Install micromamba
+        run: |
+          mkdir -p "$HOME/mm"
+          curl -Ls https://micro.mamba.pm/api/micromamba/osx-arm64/latest | tar -xj -C "$HOME/mm" bin/micromamba
+          echo "$HOME/mm/bin" >> "$GITHUB_PATH"
+
+      - name: Create a real Intel (osx-64) and a native (osx-arm64) env
+        run: |
+          export MAMBA_ROOT_PREFIX="$HOME/mmroot"
+          micromamba create -y -p "$HOME/envs/intel-env" --platform osx-64 -c conda-forge -c bioconda samtools
+          micromamba create -y -p "$HOME/envs/arm-env" --platform osx-arm64 -c conda-forge zlib
+
+      - name: Scan them and check the verdicts
+        run: |
+          python3 rosetta_env_check.py --path "$HOME/envs/intel-env" --path "$HOME/envs/arm-env" --only conda || true
+          python3 rosetta_env_check.py --path "$HOME/envs/intel-env" --path "$HOME/envs/arm-env" --only conda --json > report.json
+          python3 - <<'EOF'
+          import json
+          r = {e["name"]: e for e in json.load(open("report.json"))["environments"]}
+          intel, arm = r["intel-env"], r["arm-env"]
+          print("intel-env:", intel["verdict"], intel["stats"], "osx-64 packages:", intel["osx64_packages"])
+          print("arm-env:  ", arm["verdict"], arm["stats"])
+          assert intel["verdict"] == "INTEL", intel["verdict"]
+          assert intel["stats"]["intel"] > 0
+          assert any(p["package"] == "samtools" for p in intel["intel_only"])
+          assert arm["verdict"] == "OK", arm["verdict"]
+          assert arm["stats"]["intel"] == 0
+          print("verdicts OK")
+          EOF
+
+      - name: Bioconda suggestion comes from live BioArm data
+        run: |
+          python3 rosetta_env_check.py --path "$HOME/envs/intel-env" --only conda --no-color | tee out.txt
+          grep -E "samtools .*(native osx-arm64 build available|platform-independent|osx-arm64 build exists)" out.txt
+
+      - name: Default scan of the runner (smoke test)
+        run: python3 rosetta_env_check.py --offline --no-color
