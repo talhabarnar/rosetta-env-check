@@ -6,13 +6,14 @@ macOS 27 is the last macOS with full Rosetta 2 support. From macOS 28, Intel-onl
 
 - conda / mamba / micromamba environments, including ones made with `CONDA_SUBDIR=osx-64`
 - Python virtualenvs, pipx, Poetry and pyenv installs (compiled `.so` extensions included)
+- packages installed straight into a Python with `pip install` (pip's user folder, python.org Python, Homebrew Python)
 - R package libraries and R.framework
 - Intel Homebrew in `/usr/local`
 
 For each environment it reads the architecture of every binary and tells you whether it is native, mixed or Intel-only, **which package** each Intel-only file belongs to, and how to rebuild the environment natively. For Bioconda packages, it checks live data from [BioArm](https://talhabarnar.github.io/bioarm/) to say whether a native `osx-arm64` build exists.
 
 ```
-rosetta-env-check 0.1.0  ·  macOS 27.2  ·  Apple Silicon  ·  Rosetta installed
+rosetta-env-check 0.1.1  ·  macOS 27.2  ·  Apple Silicon  ·  Rosetta installed
 
 conda     INTEL   ~/miniforge3/envs/rnaseq
           0 native/universal, 412 Intel-only binaries · python x86_64 · 38 of 40 conda packages are osx-64
@@ -60,7 +61,7 @@ rosetta-env-check
 
 ## Where it looks
 
-By default it scans only the usual install locations, so macOS does not ask for access to Documents, Desktop or Downloads: `~/miniforge3`, `~/miniconda3`, `~/anaconda3`, `~/mambaforge`, `~/micromamba` and their `envs/`, environments listed in `~/.conda/environments.txt`, `~/.virtualenvs`, `~/.venvs`, `~/venvs`, pipx and Poetry folders, `~/.pyenv/versions`, `~/Library/R`, `/Library/Frameworks/R.framework` and `/usr/local/Cellar`. Use `--path` for anything else, such as a project's `.venv`.
+By default it scans only the usual install locations, so macOS does not ask for access to Documents, Desktop or Downloads: `~/miniforge3`, `~/miniconda3`, `~/anaconda3`, `~/mambaforge`, `~/micromamba` and their `envs/`, environments listed in `~/.conda/environments.txt`, `~/.virtualenvs`, `~/.venvs`, `~/venvs`, pipx and Poetry folders, `~/.pyenv/versions`, `~/Library/Python` (pip `--user`), `/Library/Frameworks/Python.framework`, Homebrew's `lib/python3.*/site-packages`, `~/Library/R`, `/Library/Frameworks/R.framework` and `/usr/local/Cellar`. Use `--path` for anything else, such as a project's `.venv`.
 
 ## How it decides
 
