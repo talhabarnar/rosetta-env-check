@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "rosetta-env-check"
-version = "0.1.0"
+version = "0.1.1"
 description = "Find Intel-only (x86_64) code in your Mac's conda, Python and R environments before Rosetta 2 goes away."
 readme = "README.md"
 license = { text = "MIT" }
